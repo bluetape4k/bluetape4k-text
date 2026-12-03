@@ -106,6 +106,67 @@ class AhoCorasickKoreanTest {
     }
 
     @Test
+    fun `NFKC 보조 평면 compatibility 문자의 전체 surrogate 범위를 매치`() {
+        // 준비 — U+1D538 MATHEMATICAL DOUBLE-STRUCK CAPITAL A(2 UTF-16 units)는 NFKC에서 "A"가 된다.
+        val automaton = ahoCorasick<String> {
+            normalization = NormalizationForm.NFKC
+            keyword("A", "LETTER_A")
+        }
+        val supplementary = "\uD835\uDD38"
+        val input = "X$supplementary" + "Y"
+        input.length shouldBeEqualTo 4
+
+        // 실행
+        val matches = automaton.parseText(input)
+
+        // 검증 — 공개 match offset은 원본 보조 문자의 high/low surrogate 두 단위를 모두 포함해야 한다.
+        matches shouldHaveSize 1
+        val first = matches.first()
+        first.value shouldBeEqualTo "LETTER_A"
+        first.start shouldBeEqualTo 1
+        first.end shouldBeEqualTo 2
+        input.substring(first.start, first.end + 1) shouldBeEqualTo supplementary
+        log.debug { "NFKC 보조 평면 매치: $first" }
+    }
+
+    @Test
+    fun `NFKC 보조 평면 compatibility 문자의 tokenize 결과가 code point를 보존`() {
+        // 준비
+        val automaton = ahoCorasick<String> {
+            normalization = NormalizationForm.NFKC
+            keyword("A", "LETTER_A")
+        }
+        val supplementary = "\uD835\uDD38"
+        val input = "X$supplementary" + "Y"
+
+        // 실행
+        val matches = automaton.tokenize(input).filterIsInstance<SearchToken.Match<String>>()
+
+        // 검증 — Match token은 surrogate 절반이 아니라 원본 code point 전체를 포함해야 한다.
+        matches shouldHaveSize 1
+        matches.single().text shouldBeEqualTo supplementary
+        log.debug { "NFKC 보조 평면 tokenize match: ${matches.single()}" }
+    }
+
+    @Test
+    fun `NFKC 보조 평면 compatibility 문자의 replaceAll이 code point를 보존`() {
+        // 준비
+        val automaton = ahoCorasick<String> {
+            normalization = NormalizationForm.NFKC
+            keyword("A", "LETTER_A")
+        }
+        val supplementary = "\uD835\uDD38"
+        val input = "X$supplementary" + "Y"
+
+        // 실행
+        val replaced = automaton.replaceAll(input) { "[${it.value}]" }
+
+        // 검증 — 치환 전후에 원본 surrogate pair가 단독으로 남지 않아야 한다.
+        replaced shouldBeEqualTo "X[LETTER_A]Y"
+        log.debug { "NFKC 보조 평면 replaceAll 결과: $replaced" }
+    }
+
+    @Test
     fun `LATIN_ALPHA boundary는 한글에 적합하지 않음 - CJK도 alphabetic이라 경계가 형성되지 않음`() {
         // 준비 — Character.isAlphabetic()은 한글도 true이므로 한글 사이 경계가 인식되지 않음
         // → "사과"가 "사과나무" 같은 합성어 안에 있어도 매치되지 않는다는 점을 보여주는 경고 케이스
