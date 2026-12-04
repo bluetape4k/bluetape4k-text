@@ -181,10 +181,17 @@ internal class OffsetMapping private constructor(
             val segment = StringBuilder(segmentLength)
             var lastNormLen = 0
 
-            for (localPos in 0 until segmentLength) {
+            var localPos = 0
+            while (localPos < segmentLength) {
                 val origPos = start + localPos
-                origToNorm[origPos] = normalized.length + lastNormLen
-                segment.append(original[origPos])
+                val codePointLength = Character.charCount(Character.codePointAt(original, origPos))
+                val origEnd = origPos + codePointLength
+                val normalizedOffset = normalized.length + lastNormLen
+                // 보조 평면 code point은 prefix 매핑을 만들 때 하나의 단위로 처리해야 합니다.
+                for (origOffset in origPos until origEnd) {
+                    origToNorm[origOffset] = normalizedOffset
+                }
+                segment.append(original, origPos, origEnd)
                 val curLen = Normalizer.normalize(segment, javaForm).length
                 when {
                     curLen > lastNormLen -> repeat(curLen - lastNormLen) { normToOrigList.add(origPos) }
@@ -195,6 +202,7 @@ internal class OffsetMapping private constructor(
                     else -> if (normToOrigList.isNotEmpty()) normToOrigList[normToOrigList.lastIndex] = origPos
                 }
                 lastNormLen = curLen
+                localPos += codePointLength
             }
 
             val normalizedSegment = Normalizer.normalize(segment, javaForm)
